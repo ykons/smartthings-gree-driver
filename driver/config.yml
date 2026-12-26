@@ -1,0 +1,5 @@
+name: 'Gree AC Local'
+packageKey: 'gree-ac-local'
+permissions:
+  lan: {}
+  discovery: {}
