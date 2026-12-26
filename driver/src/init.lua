@@ -6,6 +6,7 @@ local gree = require "gree"
 
 local POLL_SECONDS = 30
 local MAX_FAILURES = 3
+local CONFIRM_SECONDS = 2
 local MIN_TEMP, MAX_TEMP = 16, 30
 
 -- GWC é só frio: o modo quente não é oferecido.
@@ -66,10 +67,18 @@ local function with_session(driver, device, operation)
   return nil, err
 end
 
+-- O Sono é um segundo interruptor do mesmo aparelho.
+local function emit_sleep(device, active)
+  local component = device.profile.components.sleep
+  if not component then return end -- aparelho ainda com o perfil anterior
+  device:emit_component_event(component, active and capabilities.switch.switch.on() or capabilities.switch.switch.off())
+end
+
 local function emit_state(device, state)
   if state.Pow ~= nil then
     device:emit_event(state.Pow == 1 and capabilities.switch.switch.on() or capabilities.switch.switch.off())
   end
+  if state.SwhSlp ~= nil then emit_sleep(device, state.SwhSlp == 1) end
   local mode = GREE_TO_MODE[state.Mod]
   if mode then device:emit_event(capabilities.airConditionerMode.airConditionerMode(mode)) end
   local fan = GREE_TO_FAN[state.WdSpd]
@@ -103,6 +112,8 @@ local function send(driver, device, items)
     local state = {}
     for _, item in ipairs(items) do state[item[1]] = item[2] end
     emit_state(device, state)
+    -- O ar pode mudar outras funções por conta própria (o Sono cai ao desligar, por exemplo).
+    device.thread:call_with_delay(CONFIRM_SECONDS, function() poll(driver, device) end, "confirmação")
   else
     log.error(string.format("comando não aplicado em %s: %s", device.device_network_id, tostring(err)))
     poll(driver, device) -- devolve o app ao estado real
@@ -110,7 +121,13 @@ local function send(driver, device, items)
 end
 
 local function set_switch(value)
-  return function(driver, device) send(driver, device, { { "Pow", value } }) end
+  return function(driver, device, command)
+    if command.component ~= "sleep" then return send(driver, device, { { "Pow", value } }) end
+    local items = { { "SwhSlp", value }, { "SlpMod", value } }
+    -- Desligado, o ar ignora o Sono; por isso ativá-lo também liga o ar.
+    if value == 1 then table.insert(items, 1, { "Pow", 1 }) end
+    send(driver, device, items)
+  end
 end
 
 local function set_mode(driver, device, command)

@@ -8,7 +8,7 @@ local socket = cosock.socket
 
 local M = { PORT = 7000, TIMEOUT = 2, TRIES = 3 }
 
-M.COLS = { "Pow", "Mod", "SetTem", "TemSen", "WdSpd", "Tur", "Quiet" }
+M.COLS = { "Pow", "Mod", "SetTem", "TemSen", "WdSpd", "Tur", "Quiet", "SwhSlp" }
 
 local NONCE = "\x54\x40\x78\x44\x49\x67\x5a\x51\x6c\x5e\x63\x13"
 local AAD = "qualcomm-test"

@@ -81,6 +81,8 @@ function ac:handle(raw, target)
   end
   table.insert(self.cmds, { opt = req.opt, p = req.p })
   for i, k in ipairs(req.opt) do self.state[k] = req.p[i] end
+  -- Como no aparelho real: sem Sono com o ar desligado ou em ventilar.
+  if self.state.Pow == 0 or self.state.Mod == 3 then self.state.SwhSlp, self.state.SlpMod = 0, 0 end
   return vim.json.encode(seal(self.mode, self.key, { t = "res", r = 200, opt = req.opt, p = req.p }))
 end
 
@@ -153,12 +155,16 @@ local function new_device(mac)
   d.get_field = function(s, k) return s.fields[k] end
   d.set_field = function(s, k, v) s.fields[k] = v end
   d.emit_event = function(s, e) s.events[e[1]] = e[2] end
+  d.profile = { components = { main = { id = "main" }, sleep = { id = "sleep" } } }
+  d.emit_component_event = function(s, c, e) s.events[c.id .. "." .. e[1]] = e[2] end
   d.online = function(s) s.health = "online" end
   d.offline = function(s) s.health = "offline" end
-  d.thread = { call_with_delay = function(_, _, f) d.first = f end, call_on_schedule = function(_, s, f) d.scheduled = { s, f } end }
+  d.thread = { call_with_delay = function(_, _, f) d.delayed = f end, call_on_schedule = function(_, s, f) d.scheduled = { s, f } end }
   return d
 end
-local function run(d, c1, c2, args) driver.capability_handlers[c1][c2](driver, d, { args = args or {} }) end
+local function run(d, c1, c2, args, component)
+  driver.capability_handlers[c1][c2](driver, d, { component = component or "main", args = args or {} })
+end
 
 local n = 0
 driver.discovery(driver, {}, function() n = n + 1; return n <= 2 end)
@@ -167,10 +173,10 @@ check("descoberta usa o MAC como identificador", driver.created[1].device_networ
 
 for _, mode in ipairs({ "gcm", "ecb" }) do
   ac.mode, ac.cmds, ac.online = mode, {}, true
-  ac.state = { Pow = 0, Mod = 1, SetTem = 22, TemSen = 68, WdSpd = 0, Tur = 0, Quiet = 0 }
+  ac.state = { Pow = 0, Mod = 1, SetTem = 22, TemSen = 68, WdSpd = 0, Tur = 0, Quiet = 0, SwhSlp = 0, SlpMod = 0 }
   local d = new_device(ac.mac)
   driver.lifecycle_handlers.init(driver, d)
-  d.first()
+  d.delayed()
   check(mode .. ": leitura", { d.events.switch, d.events.airConditionerMode, d.events.coolingSetpoint, d.events.temperature, d.events.fanMode, d.health },
     { "off", "cool", 22, 28, "auto", "online" })
   run(d, "switch", "on")
@@ -184,6 +190,27 @@ for _, mode in ipairs({ "gcm", "ecb" }) do
     { opt = { "Pow" }, p = { 1 } }, { opt = { "Mod" }, p = { 2 } }, { opt = { "SetTem" }, p = { 23 } },
     { opt = { "SetTem" }, p = { 16 } }, { opt = { "SetTem" }, p = { 25 } }, { opt = { "WdSpd", "Tur", "Quiet" }, p = { 5, 0, 0 } } })
   check(mode .. ": app reflete os comandos", { d.events.switch, d.events.airConditionerMode, d.events.coolingSetpoint, d.events.fanMode }, { "on", "dry", 25, "high" })
+
+  ac.state.Pow, ac.state.Mod, ac.cmds = 0, 1, {}
+  local function sleep_state() return { d.events.switch, d.events["sleep.switch"], ac.state.SwhSlp } end
+  run(d, "switch", "on", nil, "sleep"); d.delayed()
+  check(mode .. ": Sono liga o ar e ativa o sono", { ac.cmds[1], sleep_state() },
+    { { opt = { "Pow", "SwhSlp", "SlpMod" }, p = { 1, 1, 1 } }, { "on", "on", 1 } })
+  run(d, "switch", "off", nil, "sleep"); d.delayed()
+  check(mode .. ": desativar o Sono mantém o ar ligado", { ac.cmds[2], sleep_state() },
+    { { opt = { "SwhSlp", "SlpMod" }, p = { 0, 0 } }, { "on", "off", 0 } })
+  run(d, "switch", "on", nil, "sleep")
+  run(d, "switch", "off"); d.delayed()
+  check(mode .. ": desligar o ar encerra o Sono no app", sleep_state(), { "off", "off", 0 })
+  run(d, "airConditionerMode", "setAirConditionerMode", { mode = "fanOnly" })
+  run(d, "switch", "on", nil, "sleep"); d.delayed()
+  check(mode .. ": Sono recusado em ventilar volta a desligado", sleep_state(), { "on", "off", 0 })
+  local components = d.profile.components
+  d.profile.components = { main = components.main }
+  run(d, "refresh", "refresh")
+  check(mode .. ": perfil sem Sono não quebra a leitura", d.health, "online")
+  d.profile.components = components
+
   ac.key, ac.ip = "fedcba98765432" .. (mode == "gcm" and "10" or "99"), ac.ip == "10.0.0.5" and "10.0.0.9" or "10.0.0.5"
   run(d, "refresh", "refresh")
   check(mode .. ": recupera após troca de IP e chave", { d.health, d.fields.ip }, { "online", ac.ip })
@@ -207,7 +234,7 @@ if #arg > 0 then
     local session = assert(gree.bind(ip, found[ip]))
     local s = assert(gree.status(session))
     count = count + 1
-    print(("ok  ar real %s (%s, %s): Pow=%s Mod=%s SetTem=%s TemSen=%s WdSpd=%s"):format(ip, found[ip], session.cipher, s.Pow, s.Mod, s.SetTem, s.TemSen, s.WdSpd))
+    print(("ok  ar real %s (%s, %s): Pow=%s Mod=%s SetTem=%s TemSen=%s WdSpd=%s SwhSlp=%s"):format(ip, found[ip], session.cipher, s.Pow, s.Mod, s.SetTem, s.TemSen, s.WdSpd, s.SwhSlp))
   end
 end
 print(count .. " verificações passaram")

@@ -12,6 +12,7 @@ Projeto independente, sem vínculo com a Gree ou a Samsung.
 | Modo | automático, frio, seco, ventilar |
 | Temperatura ajustada | 16 a 30 °C, de 1 em 1 |
 | Ventilador | automático, baixo, médio, alto |
+| Sono | ligado, desligado |
 | Temperatura do ambiente | medida pelo próprio ar, quando ele informa |
 
 - O estado é lido a cada 30 segundos. Mudanças feitas pelo controle remoto aparecem nesse intervalo.
@@ -20,7 +21,13 @@ Projeto independente, sem vínculo com a Gree ou a Samsung.
 
 Ao entrar no modo automático, o próprio ar pode mudar a velocidade do ventilador.
 
-O modo quente não é oferecido, porque o driver foi feito para modelos só frio. Turbo, silencioso, sono, luz e aletas ainda não são controlados.
+O Sono aparece como um segundo interruptor do mesmo aparelho:
+
+- Ativar o Sono também liga o ar, porque o aparelho ignora esse comando quando está desligado.
+- Desativar o Sono mantém o ar ligado.
+- O próprio ar encerra o Sono ao ser desligado ou ao entrar no modo ventilar. O driver relê o estado 2 segundos após cada comando para mostrar isso.
+
+O modo quente não é oferecido, porque o driver foi feito para modelos só frio. Turbo, silencioso, luz e aletas ainda não são controlados.
 
 ## O que foi testado
 
@@ -31,6 +38,7 @@ O modo quente não é oferecido, porque o driver foi feito para modelos só frio
 | Hub | Hub embutido em uma TV Samsung Neo QLED 50", firmware 000.062.00014 |
 | Descoberta e leitura de estado | Funcionam nos aparelhos reais |
 | Ligar, desligar, modo, temperatura e ventilador | Comandos enviados pelo SmartThings e conferidos direto em um dos aparelhos (firmware V1.45) |
+| Sono | Ativar, desativar e desligar o ar com o Sono ativo, pelo SmartThings, no aparelho com firmware V1.45 |
 | Firmwares antigos (AES-ECB) | Testados só com um ar simulado |
 
 ## Requisitos
