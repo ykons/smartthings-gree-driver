@@ -18,6 +18,8 @@ Projeto independente, sem vínculo com a Gree ou a Samsung.
 - O aparelho é identificado pelo MAC. Se o IP mudar, o driver o procura de novo na rede.
 - Após 3 leituras seguidas com falha, o ar aparece como offline; ele volta sozinho quando responder.
 
+Ao entrar no modo automático, o próprio ar pode mudar a velocidade do ventilador.
+
 O modo quente não é oferecido, porque o driver foi feito para modelos só frio. Turbo, silencioso, sono, luz e aletas ainda não são controlados.
 
 ## O que foi testado
@@ -28,8 +30,7 @@ O modo quente não é oferecido, porque o driver foi feito para modelos só frio
 | Firmware do Wi-Fi | V1.45 e V1.28, ambos com AES-GCM |
 | Hub | Hub embutido em uma TV Samsung Neo QLED 50", firmware 000.062.00014 |
 | Descoberta e leitura de estado | Funcionam nos aparelhos reais |
-| Ligar e desligar | Mudanças registradas no SmartThings com os aparelhos reais |
-| Modo, temperatura e ventilador | Comandos testados só com um ar simulado |
+| Ligar, desligar, modo, temperatura e ventilador | Comandos enviados pelo SmartThings e conferidos direto em um dos aparelhos (firmware V1.45) |
 | Firmwares antigos (AES-ECB) | Testados só com um ar simulado |
 
 ## Requisitos
